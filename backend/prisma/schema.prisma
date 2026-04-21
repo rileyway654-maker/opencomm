@@ -1,0 +1,329 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ChannelType {
+  TEXT
+  VOICE
+  ANNOUNCEMENT
+}
+
+enum ConversationType {
+  DM
+  GROUP
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+model User {
+  id               String                    @id @default(cuid())
+  email            String                    @unique
+  username         String                    @unique
+  passwordHash     String
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+  profile          Profile?
+  sessions         Session[]
+  memberships      SpaceMember[]
+  messages         Message[]
+  reactions        MessageReaction[]
+  pins             MessagePin[]
+  ownedSpaces      Space[]                   @relation("SpaceOwner")
+  themes           Theme[]
+  layouts          Layout[]
+  unreadStates     UnreadState[]
+  notifications    NotificationPreference[]
+  auditLogs        AuditLog[]
+  friendshipsFrom  Friendship[]              @relation("FriendshipFrom")
+  friendshipsTo    Friendship[]              @relation("FriendshipTo")
+  conversationUses ConversationParticipant[]
+}
+
+model Profile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  displayName String
+  avatarUrl   String?
+  bio         String?
+  statusText  String?
+  accentColor String?
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Friendship {
+  id          String           @id @default(cuid())
+  requesterId String
+  addresseeId String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  requester   User             @relation("FriendshipFrom", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee   User             @relation("FriendshipTo", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+}
+
+model Space {
+  id          String        @id @default(cuid())
+  ownerId     String
+  name        String
+  slug        String        @unique
+  iconUrl     String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  owner       User          @relation("SpaceOwner", fields: [ownerId], references: [id])
+  members     SpaceMember[]
+  categories  Category[]
+  channels    Channel[]
+  roles       Role[]
+  invites     Invite[]
+  auditLogs   AuditLog[]
+  themes      Theme[]
+  layouts     Layout[]
+}
+
+model SpaceMember {
+  id        String       @id @default(cuid())
+  spaceId   String
+  userId    String
+  nickname  String?
+  joinedAt  DateTime     @default(now())
+  space     Space        @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles     MemberRole[]
+
+  @@unique([spaceId, userId])
+  @@index([userId])
+}
+
+model Category {
+  id       String    @id @default(cuid())
+  spaceId  String
+  name     String
+  position Int       @default(0)
+  space    Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  channels Channel[]
+}
+
+model Channel {
+  id          String                @id @default(cuid())
+  spaceId     String
+  categoryId  String?
+  type        ChannelType           @default(TEXT)
+  name        String
+  topic       String?
+  position    Int                   @default(0)
+  createdAt   DateTime              @default(now())
+  space       Space                 @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  category    Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  messages    Message[]
+  overwrites  PermissionOverwrite[]
+  unreadState UnreadState[]
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  spaceId     String
+  name        String
+  color       String?
+  position    Int          @default(0)
+  permissions Json         @default("{}")
+  space       Space        @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  members     MemberRole[]
+  overwrites  PermissionOverwrite[]
+}
+
+model MemberRole {
+  memberId String
+  roleId   String
+  member   SpaceMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role     Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([memberId, roleId])
+}
+
+model PermissionOverwrite {
+  id          String  @id @default(cuid())
+  channelId   String
+  roleId      String?
+  memberId    String?
+  allow       Json    @default("{}")
+  deny        Json    @default("{}")
+  channel     Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  role        Role?   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+}
+
+model Conversation {
+  id           String                    @id @default(cuid())
+  type         ConversationType
+  name         String?
+  createdAt    DateTime                  @default(now())
+  participants ConversationParticipant[]
+  messages     Message[]
+}
+
+model ConversationParticipant {
+  conversationId String
+  userId         String
+  joinedAt       DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+}
+
+model Message {
+  id             String            @id @default(cuid())
+  channelId      String?
+  conversationId String?
+  authorId       String
+  parentId       String?
+  content        String
+  editedAt       DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime          @default(now())
+  author         User              @relation(fields: [authorId], references: [id])
+  channel        Channel?          @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  conversation   Conversation?     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  parent         Message?          @relation("MessageReplies", fields: [parentId], references: [id])
+  replies        Message[]         @relation("MessageReplies")
+  attachments    Attachment[]
+  reactions      MessageReaction[]
+  pins           MessagePin[]
+  mentions       Mention[]
+
+  @@index([channelId, createdAt])
+  @@index([conversationId, createdAt])
+}
+
+model Attachment {
+  id        String   @id @default(cuid())
+  messageId String
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  localPath String
+  publicUrl String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model MessageReaction {
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, emoji])
+}
+
+model MessagePin {
+  messageId String
+  userId    String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId])
+}
+
+model Mention {
+  id        String  @id @default(cuid())
+  messageId String
+  userId    String?
+  roleId    String?
+  message   Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model Invite {
+  id        String    @id @default(cuid())
+  spaceId   String
+  code      String    @unique
+  expiresAt DateTime?
+  maxUses   Int?
+  uses      Int       @default(0)
+  createdAt DateTime  @default(now())
+  space     Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+}
+
+model UnreadState {
+  id            String   @id @default(cuid())
+  userId        String
+  channelId     String
+  lastReadAt    DateTime @default(now())
+  mentionCount  Int      @default(0)
+  unreadCount   Int      @default(0)
+  mutedUntil    DateTime?
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel       Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, channelId])
+}
+
+model NotificationPreference {
+  id        String  @id @default(cuid())
+  userId    String
+  scopeType String
+  scopeId   String
+  muted     Boolean @default(false)
+  level     String  @default("mentions")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Theme {
+  id        String   @id @default(cuid())
+  userId    String?
+  spaceId   String?
+  name      String
+  tokens    Json
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  space     Space?   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+}
+
+model Layout {
+  id        String   @id @default(cuid())
+  userId    String?
+  spaceId   String?
+  name      String
+  config    Json
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  space     Space?   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  spaceId   String
+  actorId   String
+  action    String
+  targetId  String?
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now())
+  space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  actor     User     @relation(fields: [actorId], references: [id])
+}

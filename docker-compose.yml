@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: opencomm
+      POSTGRES_USER: opencomm
+      POSTGRES_PASSWORD: opencomm
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  coturn:
+    image: coturn/coturn:4.6
+    profiles: ["voice"]
+    command:
+      - --fingerprint
+      - --lt-cred-mech
+      - --user=opencomm:opencomm
+      - --realm=opencomm.local
+      - --no-cli
+    ports:
+      - "3478:3478"
+      - "3478:3478/udp"
+
+volumes:
+  postgres-data:

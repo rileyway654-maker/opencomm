@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: opencomm-backend
+    env: docker
+    dockerfilePath: backend/Dockerfile
+    rootDir: .
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: HOST
+        value: 0.0.0.0
+      - key: JWT_SECRET
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: opencomm-postgres
+          property: connectionString
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-5
+      - key: TOGETHER_API_KEY
+        sync: false
+      - key: TOGETHER_BASE_URL
+        value: https://api.together.xyz/v1
+      - key: TOGETHER_MODEL
+        value: openai/gpt-oss-20b
+
+databases:
+  - name: opencomm-postgres
+    plan: free
